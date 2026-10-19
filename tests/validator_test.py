@@ -21,6 +21,22 @@ class ValidatorParityTests(unittest.TestCase):
         errors, _ = validator.validate_data(copy.deepcopy(self.sample))
         self.assertEqual(errors, [])
 
+    def test_optional_text_metadata_rejects_non_strings(self):
+        for seed in (None, [], {"toString": None}, True, 1.5):
+            pack = copy.deepcopy(self.sample)
+            pack["delivery"]["seed"] = seed
+            errors, _ = validator.validate_data(pack)
+            self.assertTrue(any("seed" in error for error in errors))
+        for group, fields in (("exam", ("instructions", "difficultyNote")),
+                              ("question", ("topic", "explanation", "learningObjective"))):
+            for field in fields:
+                for value in (None, [], {"toString": None}, 42):
+                    pack = copy.deepcopy(self.sample)
+                    target = pack["exam"] if group == "exam" else pack["questions"][0]
+                    target[field] = value
+                    errors, _ = validator.validate_data(pack)
+                    self.assertTrue(any(field in error for error in errors))
+
     def test_finance_demos_have_valid_metadata_and_exact_counts(self):
         for path in sorted((ROOT / "mcq-exam-website/samples").glob("*.json")):
             with self.subTest(pack=path.name):

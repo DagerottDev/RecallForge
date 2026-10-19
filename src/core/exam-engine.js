@@ -64,6 +64,7 @@ export function validatePack(input) {
   else {
     if (!nonEmpty(exam.title)) problems.push("exam.title must be a non-empty string.");
     if (!nonEmpty(exam.subject)) problems.push("exam.subject must be a non-empty string.");
+    for (const field of ['instructions', 'difficultyNote']) if (Object.hasOwn(exam, field) && typeof exam[field] !== 'string') problems.push(`exam.${field} must be a string.`);
     if (!EXAM_TYPES.has(exam.examType)) problems.push("exam.examType is invalid.");
     if (!isFiniteNumber(exam.totalMarks) || exam.totalMarks <= 0) problems.push("exam.totalMarks must be > 0.");
   }
@@ -88,6 +89,7 @@ export function validatePack(input) {
   else {
     if (typeof delivery.shuffleQuestions !== "boolean") problems.push("delivery.shuffleQuestions must be boolean.");
     if (typeof delivery.shuffleOptions !== "boolean") problems.push("delivery.shuffleOptions must be boolean.");
+    if (Object.hasOwn(delivery, 'seed') && typeof delivery.seed !== 'string' && !Number.isInteger(delivery.seed)) problems.push('delivery.seed must be a string or integer.');
   }
 
   const sections = Array.isArray(data.sections) ? data.sections : [];
@@ -118,6 +120,7 @@ export function validatePack(input) {
     else if (ids.has(q.id)) problems.push(`${w}.id is duplicated.`);
     else ids.add(q.id);
     if (!nonEmpty(q.question)) problems.push(`${w}.question must be non-empty.`);
+    for (const field of ['topic', 'explanation', 'learningObjective']) if (Object.hasOwn(q, field) && typeof q[field] !== 'string') problems.push(`${w}.${field} must be a string.`);
     if (!Array.isArray(q.options) || q.options.length < 2) problems.push(`${w}.options must have at least 2 values.`);
     else {
       const normalized = q.options.map((o) => typeof o === "string" ? o.trim().toLocaleLowerCase() : "");
@@ -305,7 +308,7 @@ export function scoreExam(pack, session) {
 }
 
 export function buildAnalytics(score) {
-  const buckets = {};
+  const buckets = Object.create(null);
   for (const r of score.results) {
     const topic = r.q.topic || "Uncategorised";
     const bucket = buckets[topic] || (buckets[topic] = { topic, attempted: 0, correct: 0, earned: 0, max: 0, questionIds: [] });

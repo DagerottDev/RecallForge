@@ -80,7 +80,7 @@ function validateEnvelope(envelope) {
 
 export async function encodeBackup(workspace, password = '') {
   await checkWorkspace(workspace);
-  const envelope = { type: 'examengine-backup', backupVersion: 1, appVersion: '2.1.0', exportedAt: new Date().toISOString(), data: workspace };
+  const envelope = { type: 'examengine-backup', backupVersion: 1, appVersion: '2.1.1', exportedAt: new Date().toISOString(), data: workspace };
   if (password !== '') {
     checkCrypto(); checkPassword(password);
     const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));

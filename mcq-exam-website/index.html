@@ -1810,6 +1810,7 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
     else {
       if (!nonEmpty(exam.title)) problems.push("exam.title must be a non-empty string.");
       if (!nonEmpty(exam.subject)) problems.push("exam.subject must be a non-empty string.");
+      for (const field of ["instructions", "difficultyNote"]) if (Object.hasOwn(exam, field) && typeof exam[field] !== "string") problems.push(`exam.${field} must be a string.`);
       if (!EXAM_TYPES.has(exam.examType)) problems.push("exam.examType is invalid.");
       if (!isFiniteNumber(exam.totalMarks) || exam.totalMarks <= 0) problems.push("exam.totalMarks must be > 0.");
     }
@@ -1831,6 +1832,7 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
     else {
       if (typeof delivery.shuffleQuestions !== "boolean") problems.push("delivery.shuffleQuestions must be boolean.");
       if (typeof delivery.shuffleOptions !== "boolean") problems.push("delivery.shuffleOptions must be boolean.");
+      if (Object.hasOwn(delivery, "seed") && typeof delivery.seed !== "string" && !Number.isInteger(delivery.seed)) problems.push("delivery.seed must be a string or integer.");
     }
     const sections = Array.isArray(data.sections) ? data.sections : [];
     const sectionIds = /* @__PURE__ */ new Set();
@@ -1859,6 +1861,7 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
       else if (ids.has(q.id)) problems.push(`${w}.id is duplicated.`);
       else ids.add(q.id);
       if (!nonEmpty(q.question)) problems.push(`${w}.question must be non-empty.`);
+      for (const field of ["topic", "explanation", "learningObjective"]) if (Object.hasOwn(q, field) && typeof q[field] !== "string") problems.push(`${w}.${field} must be a string.`);
       if (!Array.isArray(q.options) || q.options.length < 2) problems.push(`${w}.options must have at least 2 values.`);
       else {
         const normalized = q.options.map((o) => typeof o === "string" ? o.trim().toLocaleLowerCase() : "");
@@ -2028,7 +2031,7 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
     return { earned, maxMarks, percentage: percentage2, correct, wrong, skipped, results };
   }
   function buildAnalytics(score) {
-    const buckets = {};
+    const buckets = /* @__PURE__ */ Object.create(null);
     for (const r of score.results) {
       const topic = r.q.topic || "Uncategorised";
       const bucket = buckets[topic] || (buckets[topic] = { topic, attempted: 0, correct: 0, earned: 0, max: 0, questionIds: [] });
@@ -2234,6 +2237,10 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
     if (!object(workspace2)) throw new Error("Workspace must be an object.");
     for (const key of ["packs", "drafts", "sources", "attempts", "review", "notebook"]) if (!Array.isArray(workspace2[key])) throw new Error(`Workspace ${key} must be an array.`);
     for (const key of ["preferences", "meta"]) if (!object(workspace2[key])) throw new Error(`Workspace ${key} must be an object.`);
+    const textFields = (value, fields2, label) => {
+      for (const field of fields2) if (Object.hasOwn(value, field) && typeof value[field] !== "string") throw new Error(`${label} ${field} must be a string.`);
+    };
+    textFields(workspace2.meta, ["migrationWarning"], "Workspace");
     if (workspace2.session !== null && !object(workspace2.session)) throw new Error("Workspace session is invalid.");
     const questionUids = /* @__PURE__ */ new Set();
     const semantics = /* @__PURE__ */ new Map();
@@ -2270,8 +2277,15 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
     workspace2.drafts.forEach((draft) => {
       const pack = draft.pack;
       if (!object(pack) || pack.schemaVersion !== "2.0" || !object(pack.exam) || typeof pack.exam.title !== "string" || typeof pack.exam.subject !== "string" || !["timing", "scoring", "delivery"].every((key) => object(pack[key])) || !Array.isArray(pack.questions) || pack.questions.length === 0) throw new Error("Draft pack structure is invalid.");
+      textFields(pack.exam, ["examType", "instructions", "difficultyNote"], "Draft");
+      textFields(pack, ["difficulty"], "Draft");
+      for (const key of ["timing", "scoring", "delivery"]) textFields(pack[key], ["mode"], "Draft");
+      for (const [value, fields2] of [[pack.timing, ["examDurationSeconds", "defaultQuestionSeconds"]], [pack.scoring, ["correctMarks", "negativeMarks"]]]) {
+        for (const field of fields2) if (value[field] != null && !Number.isFinite(value[field])) throw new Error(`Draft ${field} must be a finite number or null.`);
+      }
       for (const question of pack.questions) {
         if (!object(question) || typeof question.question !== "string" || !Array.isArray(question.options) || question.options.some((option) => typeof option !== "string")) throw new Error("Draft question structure is invalid.");
+        textFields(question, ["topic", "explanation", "learningObjective", "difficulty"], "Draft");
         for (const key of ["tags", "sourceRefs"]) if (question[key] != null && (!Array.isArray(question[key]) || question[key].some((value) => typeof value !== "string"))) throw new Error(`Draft ${key} must be a string array.`);
         if (question.answerIndices != null && (!Array.isArray(question.answerIndices) || question.answerIndices.some((value) => value !== null && typeof value !== "number"))) throw new Error("Draft answer indices are invalid.");
         for (const key of ["answerIndex", "marks", "negativeMarks"]) if (question[key] != null && typeof question[key] !== "number") throw new Error(`Draft ${key} must be a number or null.`);
@@ -2284,13 +2298,20 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
       for (const question of pack.questions) if (!nonempty(question.questionUid) || semantics.get(question.questionUid) !== semantic(question)) throw new Error("Session question content does not match its registered identity.");
     };
     workspace2.attempts.forEach((attempt) => {
+      textFields(attempt, ["title", "subject", "kind", "packId"], "Attempt");
+      if (attempt.weakTopics != null && (!Array.isArray(attempt.weakTopics) || attempt.weakTopics.some((topic) => typeof topic !== "string"))) throw new Error("Attempt weakTopics must be a string array.");
+      for (const field of ["date", "earned", "maxMarks", "percentage", "revision"]) if (attempt[field] != null && !Number.isFinite(attempt[field])) throw new Error(`Attempt ${field} must be a finite number.`);
+      if (attempt.summaryOnly != null && typeof attempt.summaryOnly !== "boolean") throw new Error("Attempt summaryOnly must be boolean.");
       if (attempt.pack != null || attempt.session != null) validateSnapshot(attempt.pack, attempt.session);
       if (attempt.events != null && !Array.isArray(attempt.events)) throw new Error("Attempt events must be an array.");
       for (const event of attempt.events || []) {
         if (!object(event) || !nonempty(event.questionUid) || typeof event.isCorrect !== "boolean" || !Number.isFinite(new Date(event.date ?? attempt.date).getTime())) throw new Error("Attempt review event is invalid.");
+        textFields(event, ["topic"], "Attempt event");
+        if (event.timeMs != null && (!Number.isFinite(event.timeMs) || event.timeMs < 0)) throw new Error("Attempt event timeMs is invalid.");
         if (event.skipped != null && typeof event.skipped !== "boolean") throw new Error("Attempt skipped state is invalid.");
       }
     });
+    workspace2.notebook.forEach((record) => textFields(record, ["question", "topic", "examTitle", "explanation"], "Notebook"));
     if (workspace2.session) validateSnapshot(workspace2.session.pack, workspace2.session.session);
     const reviewed = /* @__PURE__ */ new Set();
     workspace2.review.forEach((record) => {
@@ -2733,7 +2754,7 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
   }
   async function encodeBackup(workspace2, password = "") {
     await checkWorkspace(workspace2);
-    const envelope = { type: "examengine-backup", backupVersion: 1, appVersion: "2.1.0", exportedAt: (/* @__PURE__ */ new Date()).toISOString(), data: workspace2 };
+    const envelope = { type: "examengine-backup", backupVersion: 1, appVersion: "2.1.1", exportedAt: (/* @__PURE__ */ new Date()).toISOString(), data: workspace2 };
     if (password !== "") {
       checkCrypto();
       checkPassword(password);
@@ -30535,7 +30556,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
   // package.json
   var package_default = {
     name: "recallforge",
-    version: "2.1.0",
+    version: "2.1.1",
     license: "MIT",
     private: true,
     type: "module",
@@ -31055,7 +31076,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     }
     function renderProgressContexts() {
       const pack = $("progress-pack").value, old = $("progress-context").value;
-      const attempts = ws().attempts.filter((a) => !a.summaryOnly && (!pack || `${a.packId}:${a.revision}` === pack));
+      const attempts = ws().attempts.filter((a) => !a.summaryOnly && a.pack && a.session && Array.isArray(a.events) && (!pack || `${a.packId}:${a.revision}` === pack));
       const groups = [...new Map(attempts.map((a) => [contextKey(a), `${a.title} \xB7 ${a.kind} \xB7 ${a.pack.timing.mode} timing \xB7 ${a.events.length} questions`])).entries()];
       $("progress-context").innerHTML = '<option value="">All session contexts</option>' + groups.map(([key, label]) => `<option value="${esc2(key)}">${esc2(label)}</option>`).join("");
       $("progress-context").value = groups.some(([key]) => key === old) ? old : "";
@@ -31077,7 +31098,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       const selected = $("progress-pack").value;
       const context = $("progress-context").value;
       const attempts = ws().attempts.filter((a) => (!selected || `${a.packId}:${a.revision}` === selected) && (!context || contextKey(a) === context));
-      const detailed = attempts.filter((a) => !a.summaryOnly && a.events);
+      const detailed = attempts.filter((a) => !a.summaryOnly && a.pack && a.session && Array.isArray(a.events));
       const events = detailed.flatMap((a) => a.events);
       const answered = events.filter((e) => !e.skipped);
       const accurate = answered.length ? Math.round(answered.filter((e) => e.isCorrect).length / answered.length * 100) : 0;

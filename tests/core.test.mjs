@@ -122,3 +122,33 @@ test("analytics identifies weak topics and creates adaptive retest request", () 
   assert.equal(req.count, 15);
   assert.deepEqual(req.focusTopics, ["Duration"]);
 });
+
+test('optional display metadata rejects non-strings while inherited topic names score normally', () => {
+  for (const seed of [null, [], {toString:null}, true, 1.5]) {
+    const p = pack(); p.delivery.seed = seed;
+    assert.ok(validatePack(p).some(error => error.includes('seed')));
+  }
+  for (const seed of ['', 'fixed', 0, -42]) {
+    const p = pack(); p.delivery.seed = seed;
+    assert.deepEqual(validatePack(p), []);
+    assert.doesNotThrow(() => preparePack(p));
+  }
+  for (const value of [null, [], {toString:null}, 42]) {
+    for (const field of ['topic', 'explanation', 'learningObjective']) {
+      const p = pack(); p.questions[0][field] = value;
+      assert.ok(validatePack(p).some(error => error.includes(field)));
+    }
+    for (const field of ['instructions', 'difficultyNote']) {
+      const p = pack(); p.exam[field] = value;
+      assert.ok(validatePack(p).some(error => error.includes(field)));
+    }
+  }
+  for (const topic of ['constructor', 'toString', '__proto__', 'Duration']) {
+    const p = pack(); p.questions.forEach(q => q.topic = topic);
+    assert.deepEqual(validatePack(p), []);
+    const result = buildAnalytics(scoreExam(p, createSession(p, 0)));
+    assert.equal(result.topics.length, 1);
+    assert.equal(result.topics[0].topic, topic);
+    assert.deepEqual(result.topics[0].questionIds, [1, 2]);
+  }
+});

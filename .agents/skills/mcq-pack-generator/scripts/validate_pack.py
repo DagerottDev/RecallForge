@@ -50,6 +50,9 @@ def validate_data(data):
             errors.append(f"exam.{field} must be a non-empty string.")
     if exam.get("examType") not in EXAM_TYPES:
         errors.append(f"exam.examType must be one of {sorted(EXAM_TYPES)}.")
+    for field in ("instructions", "difficultyNote"):
+        if field in exam and not isinstance(exam[field], str):
+            errors.append(f"exam.{field} must be a string.")
     if not is_number(exam.get("totalMarks")) or exam.get("totalMarks", 0) <= 0:
         errors.append("exam.totalMarks must be a finite number > 0.")
 
@@ -94,6 +97,8 @@ def validate_data(data):
     for field in ("shuffleQuestions", "shuffleOptions"):
         if type(delivery.get(field)) is not bool:
             errors.append(f"delivery.{field} must be boolean.")
+    if "seed" in delivery and not isinstance(delivery["seed"], str) and not is_int(delivery["seed"]):
+        errors.append("delivery.seed must be a string or integer.")
 
     sections = data.get("sections", [])
     section_ids = set()
@@ -159,6 +164,9 @@ def validate_data(data):
 
         if not nonempty(q.get("question")):
             errors.append(f"{where}.question must be a non-empty string.")
+        for field in ("topic", "explanation", "learningObjective"):
+            if field in q and not isinstance(q[field], str):
+                errors.append(f"{where}.{field} must be a string.")
 
         opts = q.get("options")
         if not isinstance(opts, list) or len(opts) < 2:

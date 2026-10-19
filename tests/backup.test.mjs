@@ -70,3 +70,30 @@ test('compatible application versions load while fingerprints, malformed session
   const unsupported = structuredClone(envelope); unsupported.data.sources[0].type = 'image/svg+xml';
   await assert.rejects(decodeBackup(unsupported), /Source type/);
 });
+
+test('backup metadata is rejected before preview or persistence, with sparse history retained', async () => {
+  const envelope = await encodeBackup(await workspace());
+  for (const mutate of [
+    w => w.attempts.push({id:'bad',summaryOnly:true,weakTopics:'x'}),
+    w => w.attempts.push({id:'bad',title:{toString:null}}),
+    w => w.notebook.push({id:'bad',topic:{toString:null}}),
+    w => { w.meta.migrationWarning = {toString:null}; },
+    w => { w.packs[0].pack.questions[0].topic = {toString:null}; },
+    w => w.drafts.push({id:'bad',pack:{...structuredClone(w.packs[0].pack),questions:[{question:'',options:['',''],topic:{toString:null}}]}}),
+  ]) {
+    const invalid = structuredClone(envelope); mutate(invalid.data);
+    await assert.rejects(decodeBackup(invalid), /string/);
+  }
+  envelope.data.attempts.push({id:'sparse-history'});
+  assert.equal((await decodeBackup(envelope)).data.attempts.length, 1);
+  for (const [group, fields] of [['timing', ['examDurationSeconds', 'defaultQuestionSeconds']], ['scoring', ['correctMarks', 'negativeMarks']]]) {
+    for (const field of fields) {
+      const invalid = structuredClone(envelope);
+      const draft = {id:'draft',pack:structuredClone(invalid.data.packs[0].pack)};
+      draft.pack[group][field] = {toString:null}; invalid.data.drafts.push(draft);
+      await assert.rejects(decodeBackup(invalid), /finite number/);
+      draft.pack[group][field] = null;
+      assert.equal((await decodeBackup(invalid)).data.drafts.length, 1);
+    }
+  }
+});

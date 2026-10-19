@@ -165,6 +165,10 @@ export function validateWorkspace(workspace) {
   if (!object(workspace)) throw new Error('Workspace must be an object.');
   for (const key of ['packs', 'drafts', 'sources', 'attempts', 'review', 'notebook']) if (!Array.isArray(workspace[key])) throw new Error(`Workspace ${key} must be an array.`);
   for (const key of ['preferences', 'meta']) if (!object(workspace[key])) throw new Error(`Workspace ${key} must be an object.`);
+  const textFields = (value, fields, label) => {
+    for (const field of fields) if (Object.hasOwn(value, field) && typeof value[field] !== 'string') throw new Error(`${label} ${field} must be a string.`);
+  };
+  textFields(workspace.meta, ['migrationWarning'], 'Workspace');
   if (workspace.session !== null && !object(workspace.session)) throw new Error('Workspace session is invalid.');
   const questionUids = new Set();
   const semantics = new Map();
@@ -199,8 +203,15 @@ export function validateWorkspace(workspace) {
   workspace.drafts.forEach(draft => {
     const pack = draft.pack;
     if (!object(pack) || pack.schemaVersion !== '2.0' || !object(pack.exam) || typeof pack.exam.title !== 'string' || typeof pack.exam.subject !== 'string' || !['timing', 'scoring', 'delivery'].every(key => object(pack[key])) || !Array.isArray(pack.questions) || pack.questions.length === 0) throw new Error('Draft pack structure is invalid.');
+    textFields(pack.exam, ['examType', 'instructions', 'difficultyNote'], 'Draft');
+    textFields(pack, ['difficulty'], 'Draft');
+    for (const key of ['timing', 'scoring', 'delivery']) textFields(pack[key], ['mode'], 'Draft');
+    for (const [value, fields] of [[pack.timing, ['examDurationSeconds', 'defaultQuestionSeconds']], [pack.scoring, ['correctMarks', 'negativeMarks']]]) {
+      for (const field of fields) if (value[field] != null && !Number.isFinite(value[field])) throw new Error(`Draft ${field} must be a finite number or null.`);
+    }
     for (const question of pack.questions) {
       if (!object(question) || typeof question.question !== 'string' || !Array.isArray(question.options) || question.options.some(option => typeof option !== 'string')) throw new Error('Draft question structure is invalid.');
+      textFields(question, ['topic', 'explanation', 'learningObjective', 'difficulty'], 'Draft');
       for (const key of ['tags', 'sourceRefs']) if (question[key] != null && (!Array.isArray(question[key]) || question[key].some(value => typeof value !== 'string'))) throw new Error(`Draft ${key} must be a string array.`);
       if (question.answerIndices != null && (!Array.isArray(question.answerIndices) || question.answerIndices.some(value => value !== null && typeof value !== 'number'))) throw new Error('Draft answer indices are invalid.');
       for (const key of ['answerIndex', 'marks', 'negativeMarks']) if (question[key] != null && typeof question[key] !== 'number') throw new Error(`Draft ${key} must be a number or null.`);
@@ -213,13 +224,20 @@ export function validateWorkspace(workspace) {
     for (const question of pack.questions) if (!nonempty(question.questionUid) || semantics.get(question.questionUid) !== semantic(question)) throw new Error('Session question content does not match its registered identity.');
   };
   workspace.attempts.forEach(attempt => {
+    textFields(attempt, ['title', 'subject', 'kind', 'packId'], 'Attempt');
+    if (attempt.weakTopics != null && (!Array.isArray(attempt.weakTopics) || attempt.weakTopics.some(topic => typeof topic !== 'string'))) throw new Error('Attempt weakTopics must be a string array.');
+    for (const field of ['date', 'earned', 'maxMarks', 'percentage', 'revision']) if (attempt[field] != null && !Number.isFinite(attempt[field])) throw new Error(`Attempt ${field} must be a finite number.`);
+    if (attempt.summaryOnly != null && typeof attempt.summaryOnly !== 'boolean') throw new Error('Attempt summaryOnly must be boolean.');
     if (attempt.pack != null || attempt.session != null) validateSnapshot(attempt.pack, attempt.session);
     if (attempt.events != null && !Array.isArray(attempt.events)) throw new Error('Attempt events must be an array.');
     for (const event of attempt.events || []) {
       if (!object(event) || !nonempty(event.questionUid) || typeof event.isCorrect !== 'boolean' || !Number.isFinite(new Date(event.date ?? attempt.date).getTime())) throw new Error('Attempt review event is invalid.');
+      textFields(event, ['topic'], 'Attempt event');
+      if (event.timeMs != null && (!Number.isFinite(event.timeMs) || event.timeMs < 0)) throw new Error('Attempt event timeMs is invalid.');
       if (event.skipped != null && typeof event.skipped !== 'boolean') throw new Error('Attempt skipped state is invalid.');
     }
   });
+  workspace.notebook.forEach(record => textFields(record, ['question', 'topic', 'examTitle', 'explanation'], 'Notebook'));
   if (workspace.session) validateSnapshot(workspace.session.pack, workspace.session.session);
   const reviewed = new Set();
   workspace.review.forEach(record => {

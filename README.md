@@ -458,4 +458,4 @@ Use the [RecallForge repository][repository-url] and [issue tracker][issues-url]
 [license-url]: LICENSE
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/DagerottDev/RecallForge/ci.yml?branch=main&style=for-the-badge&label=CI
 [ci-url]: https://github.com/DagerottDev/RecallForge/actions/workflows/ci.yml
-[version-shield]: https://img.shields.io/badge/version-2.1.0-1958a4?style=for-the-badge
+[version-shield]: https://img.shields.io/badge/version-2.1.1-1958a4?style=for-the-badge

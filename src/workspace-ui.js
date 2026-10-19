@@ -373,7 +373,7 @@ function createWorkspaceUI(api) {
   }
   function renderProgressContexts() {
     const pack = $("progress-pack").value, old = $("progress-context").value;
-    const attempts = ws().attempts.filter((a) => !a.summaryOnly && (!pack || `${a.packId}:${a.revision}` === pack));
+    const attempts = ws().attempts.filter((a) => !a.summaryOnly && a.pack && a.session && Array.isArray(a.events) && (!pack || `${a.packId}:${a.revision}` === pack));
     const groups = [...new Map(attempts.map((a) => [contextKey(a), `${a.title} \xB7 ${a.kind} \xB7 ${a.pack.timing.mode} timing \xB7 ${a.events.length} questions`])).entries()];
     $("progress-context").innerHTML = '<option value="">All session contexts</option>' + groups.map(([key, label]) => `<option value="${esc(key)}">${esc(label)}</option>`).join("");
     $("progress-context").value = groups.some(([key]) => key === old) ? old : "";
@@ -395,7 +395,7 @@ function createWorkspaceUI(api) {
     const selected = $("progress-pack").value;
     const context = $("progress-context").value;
     const attempts = ws().attempts.filter((a) => (!selected || `${a.packId}:${a.revision}` === selected) && (!context || contextKey(a) === context));
-    const detailed = attempts.filter((a) => !a.summaryOnly && a.events);
+    const detailed = attempts.filter((a) => !a.summaryOnly && a.pack && a.session && Array.isArray(a.events));
     const events = detailed.flatMap((a) => a.events);
     const answered = events.filter((e) => !e.skipped);
     const accurate = answered.length ? Math.round(answered.filter((e) => e.isCorrect).length / answered.length * 100) : 0;

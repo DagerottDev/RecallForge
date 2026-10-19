@@ -2,11 +2,11 @@
 
 **Project:** RecallForge
 
-**Current package version:** 2.1.0
+**Current package version:** 2.1.1
 
 **Pack schema:** 2.0
 
-**Status date:** 2026-10-08
+**Status date:** 2026-10-19
 
 **Recorded v2 merge:** `e8ac6116330e57b953c2482815cfb027338caa73`
 
@@ -15,6 +15,10 @@
 ## Current state
 
 RecallForge is the new name for the 2.1 study workspace. The current app address is [RecallForge on Pages](https://dagerottdev.github.io/RecallForge/).
+
+## Security patch 2.1.1 — October 19
+
+Two low-severity import/analytics availability findings are addressed. Local verification passed 44 Node tests, 9 Python tests, 9 browser storage checks, 17 workflow checks, offline backup/PDF acceptance, deterministic build checks and npm audit (zero known vulnerabilities). See [SECURITY_REVIEW](SECURITY_REVIEW.md) for scope, fixes and limitations.
 
 ## RecallForge rename verification — October 8
 
