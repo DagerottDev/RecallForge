@@ -60,3 +60,9 @@ The native storage harness passes **9 checks** and the workflow harness passes *
 - PDF evidence uses a two-page text fixture and an image fixture; it is not a guarantee for every PDF encoding or very large library. Limits and integrity failures also have deterministic coverage.
 - Actual iCloud/Google Drive transfers, external AI generation, and payment transactions were not performed. Backups are ordinary downloaded files for the user to place in their chosen folder.
 - No commit, push, release tag, remote CI run, or deployment was performed for this implementation. Earlier v2 launch evidence remains in Git history and is not substituted for the workspace checks above.
+
+## Managed Exam and offline regression checks (2026-12-10)
+
+- `node scripts/build-managed.mjs && node scripts/browser-check.mjs --managed` runs the fixture demo and tests the compiled module with a second adapter. Chromium covered reflow at 390, 768, and 1440 px, radio and button keyboard use, safe confirmation and Escape, a committed submission with a lost response, duplicate-click protection, identical retries, partial and withheld feedback, read-only result reopening, error and retry states, and abort on unmount. The managed flow made no data requests or personal storage calls.
+- `npm run test:browser` ran the original downloadable `file://` viewer with Chromium networking disabled for the sample exams and the backup/PDF checks. The 390 px sample flow included keyboard selection, navigation, submission and local scoring. The full run also passed 9 storage and 17 workspace checks.
+- `npm run build && npm run build:check` regenerated the public files without changing their tracked contents. Managed results and permissions were tested with fixtures; host authentication, grading, persistence and authorisation still require a live host integration test.

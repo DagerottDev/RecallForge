@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Managed Exam demo | RecallForge</title>
+  <link rel="stylesheet" href="./managed-exam.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <h1>Managed Exam demo</h1>
+      <p>This fixture simulates a lost response after the first submission is saved. Retry, then open the saved result to see what the host sends back.</p>
+    </header>
+    <nav class="row wrap" aria-label="Demo actions">
+      <button type="button" id="open-assignment" class="primary">Open assigned exam</button>
+      <button type="button" id="open-result" disabled>Open saved result</button>
+      <button type="button" id="unmount" disabled>Unmount exam</button>
+    </nav>
+    <div id="exam-container"></div>
+    <footer><p class="muted">Demo records are held in memory and reset when you reload.</p></footer>
+  </main>
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

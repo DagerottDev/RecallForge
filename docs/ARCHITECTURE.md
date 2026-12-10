@@ -98,4 +98,8 @@ The user downloads a backup and places it in iCloud Drive, Google Drive, or anot
 
 `npm run verify` runs Node tests, Python parity, and sample validation. `npm run build` generates the artifact; `build:check` checks freshness. `npm run test:browser` runs isolated Chromium storage/workflow harnesses, actual downloads, responsive/contrast/font checks, and offline-file acceptance. The CI workflow installs from the lockfile and runs those gates before deploying Pages from `main`. Core/controller checks do not prove native downloads, UI accessibility, offline launch, cross-browser storage, PDF rendering, or multi-tab races. Current evidence and remaining acceptance gates belong in [E2E_REPORT](E2E_REPORT.md).
 
-Backend authentication, direct synchronization, teacher administration, and proctoring remain optional roadmap work. They must preserve the local deterministic exam/session contracts.
+### Optional Managed Exam module
+
+[`src/managed/`](../src/managed/) exposes a separate browser module for a host-assigned attempt or saved result. [`scripts/build-managed.mjs`](../scripts/build-managed.mjs) builds it under `output/managed-exam/`, outside the public distribution. It reuses the stylesheet inside a shadow root and has a separate student payload containing no answer key. Neither the module nor its fixture demo is imported by the offline viewer.
+
+The module delegates attempt access, grading and persisted results to a host-owned adapter. It holds selections and flags only in memory. Confirmation freezes one ID and payload for every retry; saved result viewing calls a read-only adapter method. See the [v1 integration contract](MANAGED_EXAM.md) for exact payloads and host responsibilities.

@@ -338,6 +338,8 @@ npm run build
 
 For individual checks, use `npm test`, `npm run test:validator`, or `npm run validate:sample`.
 
+To embed an assigned exam or saved result in another app, see the [optional Managed Exam module](docs/MANAGED_EXAM.md). It has a separate build, a local fixture demo, and a v1 adapter contract. The public offline viewer does not require it.
+
 | Path | Purpose |
 | --- | --- |
 | [`src/core/exam-engine.js`](src/core/exam-engine.js) | Validation, migration, seeded delivery, timing, scoring, and analytics |
