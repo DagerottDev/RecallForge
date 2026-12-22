@@ -5,6 +5,7 @@ import {
 } from "./core/exam-engine.js";
 import { createWorkspaceStore, emptyWorkspace, identifyPack, scheduleReview } from "./core/workspace.js";
 import { confirmAction } from "./core/confirm.js";
+import { readPackLink } from "./core/pack-link.js";
 import { createWorkspaceUI } from "./workspace-ui.js";
 import { track, usageAnalytics, initializeAnalyticsControls } from "./core/usage-analytics.js";
 
@@ -116,7 +117,7 @@ function applyLaunchOverrides(pack) {
   return out;
 }
 
-async function loadPack(raw, sourceLabel = "pack", quickStart = false) {
+async function loadPack(raw, sourceLabel = "pack", quickStart = false, fromLink = false) {
   $("upload-error").hidden = true;
   const wasLegacy = raw?.schemaVersion !== "2.0";
   const upgraded = upgradeLegacyPack(raw);
@@ -124,17 +125,38 @@ async function loadPack(raw, sourceLabel = "pack", quickStart = false) {
   if (problems.length) return showErrors(problems);
   const sources = new Set(workspace.sources.map(source => source.id));
   if (upgraded.questions.some(question => question.sourceBindings?.some(binding => !sources.has(binding.sourceId)))) return showErrors(["Missing local source files. Import the full workspace backup containing them, or remove the local source links from this pack."]);
+  if (fromLink && !await confirmAction(`Start ${upgraded.exam.title} (${upgraded.questions.length} questions)?`, 'Start exam')) return;
   try {
     const record = await identifyPack(upgraded, workspace.packs);
     const deduplicated = workspace.packs.some(p => p.id === record.id);
     if (!deduplicated) workspace.packs.push(record);
     await saveWorkspace(["packs"]);
-    track("pack_imported", {source: quickStart ? "sample" : "file", result: deduplicated ? "deduplicated" : "added"});
+    if (!fromLink) track("pack_imported", {source: quickStart ? "sample" : "file", result: deduplicated ? "deduplicated" : "added"});
     $("migration-note").textContent = `${wasLegacy ? "Upgraded legacy pack. " : ""}${store?"Saved":"Temporarily added"} ${sourceLabel} to your library.`;
     workspaceUI?.render();
-    if (quickStart) await startRecord(record);
+    if (quickStart) await startRecord(record, fromLink ? "exam" : undefined);
     else workspaceUI?.navigate("library");
   } catch (err) { showErrors([err.message], "Could not import pack"); }
+}
+
+let openingExamLink = false;
+async function openExamLink() {
+  const hash = location.hash;
+  if (openingExamLink || !hash.startsWith('#exam=')) return;
+  if (state.session && !state.session.submittedAt && !$('exam-view').hidden) {
+    notify('Finish the current exam before opening an exam link, or open it in another tab.', true);
+    return;
+  }
+  openingExamLink = true;
+  try {
+    history.replaceState(history.state, '', location.pathname + location.search);
+    await loadPack(await readPackLink(hash), 'exam link', true, true);
+  } catch (error) {
+    notify(error.message, true);
+  } finally {
+    openingExamLink = false;
+    if (location.hash !== hash) void openExamLink();
+  }
 }
 async function startRecord(record, mode) {
   if (workspace.session && !await confirmAction("Discard the saved session and start a new one?")) return;
@@ -479,5 +501,7 @@ async function initialize() {
       workspace = next; workspaceUI.render(); renderResume(); renderHistory(); renderNotebook();
     };
   }
+  window.addEventListener('hashchange', openExamLink);
+  await openExamLink();
 }
 initialize().catch(e=>notify(`Could not start workspace: ${e.message}`,true));

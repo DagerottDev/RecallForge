@@ -147,6 +147,8 @@ To study with immediate feedback, choose **Study** before loading a pack and use
 
 To load your own content, drop a JSON pack onto the upload area or click it to browse. Uploads are limited to **5 MiB**. Valid legacy v1 content is migrated for the session; newly generated packs should use schema v2.
 
+To open a test from a link, use **Library → Copy exam link** on a saved pack. The compressed test is in the URL fragment and is decoded locally; no pack hosting is needed. Opening the link shows a **Start exam** confirmation before the timer starts. The link includes the answers, excludes local source-file attachments, and can be too long for some messaging apps. Share it only with intended recipients, or use **Export JSON** if the link is truncated.
+
 Saved unfinished sessions appear on the landing page with **Resume** and **Discard** controls. The overall exam deadline continues to elapse while the page is closed. Per-question remaining time is preserved across navigation, so revisiting a question does not grant a fresh timer. When the overall timer expires, the exam submits automatically; when a question timer expires, the viewer moves forward or submits at the last question.
 
 Keyboard shortcuts during a session: **← / →** navigate, **F** marks for review, and **A–H** select the corresponding option.

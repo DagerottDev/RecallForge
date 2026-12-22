@@ -2621,8 +2621,8 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
           workspace2.meta.migrationWarning = `Legacy resume could not be migrated: ${error.message}`;
         }
       }
-      const history = legacy("history"), notebook = legacy("notebook");
-      if (Array.isArray(history)) history.filter(object).forEach((item) => {
+      const history2 = legacy("history"), notebook = legacy("notebook");
+      if (Array.isArray(history2)) history2.filter(object).forEach((item) => {
         if (workspace2.attempts.some((attempt) => attempt.id === item.id)) return;
         const record = { id: nonempty(item.id) ? item.id : uid(), title: typeof item.title === "string" ? item.title : "Legacy attempt", subject: typeof item.subject === "string" ? item.subject : "", summaryOnly: true };
         for (const key of ["date", "earned", "maxMarks", "percentage"]) if (typeof item[key] === "number" && Number.isFinite(item[key])) record[key] = item[key];
@@ -2649,7 +2649,7 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
   }
 
   // src/core/confirm.js
-  function confirmAction(message) {
+  function confirmAction(message, acceptLabel = "Continue") {
     return new Promise((resolve) => {
       const dialog = document.createElement("dialog");
       const title = document.createElement("h2");
@@ -2661,7 +2661,7 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
       const cancel = document.createElement("button");
       cancel.textContent = "Cancel";
       const accept = document.createElement("button");
-      accept.textContent = "Continue";
+      accept.textContent = acceptLabel;
       accept.className = "primary";
       dialog.setAttribute("aria-label", "Confirm action");
       buttons.append(cancel, accept);
@@ -2680,6 +2680,61 @@ globalThis.__EXAM_PDF_WORKER__="/**\n * @licstart The following is the entire li
       dialog.showModal();
       cancel.focus();
     });
+  }
+
+  // src/core/pack-link.js
+  var prefix = "#exam=v1.";
+  var maxEncodedLength = 256 * 1024;
+  var maxPackBytes = 5 * 1024 * 1024;
+  async function createPackLink(pack, baseUrl) {
+    if (!globalThis.CompressionStream) throw new Error("This browser cannot create exam links. Export JSON instead.");
+    const questions = pack.questions.map(({ sourceBindings, ...question }) => question);
+    const bytes = new TextEncoder().encode(JSON.stringify({ ...pack, questions }));
+    if (bytes.length > maxPackBytes) throw new Error("This pack is too large for an exam link. Export JSON instead.");
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+    const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < compressed.length; i += 8192) {
+      binary += String.fromCharCode(...compressed.subarray(i, i + 8192));
+    }
+    const payload = btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    if (payload.length > maxEncodedLength) throw new Error("This pack is too large for an exam link. Export JSON instead.");
+    const url = new URL(baseUrl);
+    url.hash = prefix + payload;
+    return url.href;
+  }
+  async function readPackLink(hash2) {
+    if (!hash2.startsWith("#exam=")) return null;
+    if (!hash2.startsWith(prefix)) throw new Error("Unsupported exam link version.");
+    const payload = hash2.slice(prefix.length);
+    if (payload.length > maxEncodedLength) throw new Error("This exam link is too large.");
+    if (!globalThis.DecompressionStream) throw new Error("This browser cannot open exam links. Ask for the JSON pack.");
+    let reader;
+    let text = "";
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    try {
+      if (!/^[A-Za-z0-9_-]+$/.test(payload)) throw new Error("Invalid encoding");
+      const binary = atob(payload.replaceAll("-", "+").replaceAll("_", "/"));
+      const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+      reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+      let size = 0;
+      for (; ; ) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > maxPackBytes) {
+          await reader.cancel();
+          throw new RangeError("This exam pack is too large.");
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      return JSON.parse(text + decoder.decode());
+    } catch (error) {
+      if (error instanceof RangeError) throw error;
+      throw new Error("Invalid or incomplete exam link.", { cause: error });
+    } finally {
+      reader?.releaseLock();
+    }
   }
 
   // src/core/backup.js
@@ -30791,6 +30846,17 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
           const p = ws().packs.find((p2) => p2.id === ex.dataset.packExport);
           download2(`${p.pack.exam.title}-pack.json`, p.pack);
         }
+        const share = e.target.closest("[data-pack-link]");
+        if (share) {
+          if (!navigator.clipboard?.write || !globalThis.ClipboardItem) throw new Error("Clipboard unavailable. Export JSON instead.");
+          const { pack } = ws().packs.find((p) => p.id === share.dataset.packLink);
+          const link = createPackLink(pack, location.href);
+          await Promise.all([
+            link,
+            navigator.clipboard.write([new ClipboardItem({ "text/plain": link.then((url) => new Blob([url], { type: "text/plain" })) })])
+          ]);
+          notify2("Exam link copied. Anyone with the link can read the questions and answers.");
+        }
         const archive = e.target.closest("[data-archive]");
         if (archive) {
           assertIdle();
@@ -31001,7 +31067,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       const old = $("library-topic").value;
       $("library-topic").innerHTML = '<option value="">All topics</option>' + topics.map((t) => `<option value="${esc2(t)}">${esc2(t)}</option>`).join("");
       $("library-topic").value = topics.includes(old) ? old : "";
-      $("library-list").innerHTML = latestRecords().length ? latestRecords().map((p) => `<article class="library-row"><div><h3>${esc2(p.pack.exam.title)}</h3><p class="muted">${esc2(p.pack.exam.subject)} \xB7 ${p.pack.questions.length} questions \xB7 revision ${p.revision} \xB7 ${p.pack.questions.filter((q) => q.topic).length} with topics</p></div><div class="row wrap"><button class="primary" data-launch="${esc2(p.id)}" data-mode="exam">Start exam</button><button data-launch="${esc2(p.id)}" data-mode="study">Study</button><button data-edit="${esc2(p.id)}">Edit</button><button data-pack-export="${esc2(p.id)}">Export JSON</button><button data-archive="${esc2(p.packId)}">Archive</button></div></article>`).join("") : '<p class="empty-state">Your library starts with one pack. Import a JSON pack or create your own.</p>';
+      $("library-list").innerHTML = latestRecords().length ? latestRecords().map((p) => `<article class="library-row"><div><h3>${esc2(p.pack.exam.title)}</h3><p class="muted">${esc2(p.pack.exam.subject)} \xB7 ${p.pack.questions.length} questions \xB7 revision ${p.revision} \xB7 ${p.pack.questions.filter((q) => q.topic).length} with topics</p></div><div class="row wrap"><button class="primary" data-launch="${esc2(p.id)}" data-mode="exam">Start exam</button><button data-launch="${esc2(p.id)}" data-mode="study">Study</button><button data-edit="${esc2(p.id)}">Edit</button><button data-pack-export="${esc2(p.id)}">Export JSON</button><button data-pack-link="${esc2(p.id)}">Copy exam link</button><button data-archive="${esc2(p.packId)}">Archive</button></div></article>`).join("") : '<p class="empty-state">Your library starts with one pack. Import a JSON pack or create your own.</p>';
       const term = $("library-search").value.toLowerCase().trim(), topic = $("library-topic").value, difficulty = $("library-difficulty").value;
       const matches = questions().filter((q) => (!term || `${q.question} ${(q.tags || []).join(" ")} ${q.topic || ""}`.toLowerCase().includes(term)) && (!topic || (q.topic || "Uncategorised") === topic) && (!difficulty || q.difficulty === difficulty));
       $("question-search-results").innerHTML = term || topic || difficulty ? `<h3>${matches.length} matching questions</h3>` + matches.slice(0, 100).map((q) => `<p class="question-match">${esc2(q.question)} <small>${esc2(q.topic || "Uncategorised")}</small></p>`).join("") : "";
@@ -31616,11 +31682,11 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     $2("resume-meta").textContent = `Started ${new Date(saved.session.startedAt).toLocaleString()} \xB7 Question ${saved.session.currentQuestionId}`;
   }
   function renderHistory() {
-    const history = workspace.attempts;
+    const history2 = workspace.attempts;
     const body = $2("history-body");
     body.innerHTML = "";
-    $2("history-empty").hidden = history.length > 0;
-    history.slice(0, 10).forEach((h) => {
+    $2("history-empty").hidden = history2.length > 0;
+    history2.slice(0, 10).forEach((h) => {
       const tr = document.createElement("tr");
       tr.innerHTML = `<td>${esc(h.title)}</td><td>${new Date(h.date).toLocaleDateString()}</td><td>${esc(h.earned)}/${esc(h.maxMarks)}</td><td>${Math.round(h.percentage)}%</td><td>${esc((h.weakTopics || []).join(", ") || "\u2014")}</td>`;
       body.appendChild(tr);
@@ -31637,10 +31703,10 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       list.appendChild(li);
     });
   }
-  function showErrors(errors, prefix = "Pack validation failed") {
+  function showErrors(errors, prefix2 = "Pack validation failed") {
     const box = $2("upload-error");
     box.hidden = false;
-    box.textContent = `${prefix}:
+    box.textContent = `${prefix2}:
 \u2022 ${errors.join("\n\u2022 ")}`;
   }
   function applyLaunchOverrides(pack) {
@@ -31653,7 +31719,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     if (seed) out.delivery.seed = seed;
     return out;
   }
-  async function loadPack(raw, sourceLabel = "pack", quickStart = false) {
+  async function loadPack(raw, sourceLabel = "pack", quickStart = false, fromLink = false) {
     $2("upload-error").hidden = true;
     const wasLegacy = raw?.schemaVersion !== "2.0";
     const upgraded = upgradeLegacyPack(raw);
@@ -31661,18 +31727,38 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     if (problems.length) return showErrors(problems);
     const sources = new Set(workspace.sources.map((source) => source.id));
     if (upgraded.questions.some((question) => question.sourceBindings?.some((binding) => !sources.has(binding.sourceId)))) return showErrors(["Missing local source files. Import the full workspace backup containing them, or remove the local source links from this pack."]);
+    if (fromLink && !await confirmAction(`Start ${upgraded.exam.title} (${upgraded.questions.length} questions)?`, "Start exam")) return;
     try {
       const record = await identifyPack(upgraded, workspace.packs);
       const deduplicated = workspace.packs.some((p) => p.id === record.id);
       if (!deduplicated) workspace.packs.push(record);
       await saveWorkspace(["packs"]);
-      track("pack_imported", { source: quickStart ? "sample" : "file", result: deduplicated ? "deduplicated" : "added" });
+      if (!fromLink) track("pack_imported", { source: quickStart ? "sample" : "file", result: deduplicated ? "deduplicated" : "added" });
       $2("migration-note").textContent = `${wasLegacy ? "Upgraded legacy pack. " : ""}${store ? "Saved" : "Temporarily added"} ${sourceLabel} to your library.`;
       workspaceUI?.render();
-      if (quickStart) await startRecord(record);
+      if (quickStart) await startRecord(record, fromLink ? "exam" : void 0);
       else workspaceUI?.navigate("library");
     } catch (err) {
       showErrors([err.message], "Could not import pack");
+    }
+  }
+  var openingExamLink = false;
+  async function openExamLink() {
+    const hash2 = location.hash;
+    if (openingExamLink || !hash2.startsWith("#exam=")) return;
+    if (state.session && !state.session.submittedAt && !$2("exam-view").hidden) {
+      notify("Finish the current exam before opening an exam link, or open it in another tab.", true);
+      return;
+    }
+    openingExamLink = true;
+    try {
+      history.replaceState(history.state, "", location.pathname + location.search);
+      await loadPack(await readPackLink(hash2), "exam link", true, true);
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      openingExamLink = false;
+      if (location.hash !== hash2) void openExamLink();
     }
   }
   async function startRecord(record, mode) {
@@ -32163,6 +32249,8 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
         renderNotebook();
       };
     }
+    window.addEventListener("hashchange", openExamLink);
+    await openExamLink();
   }
   initialize().catch((e) => notify(`Could not start workspace: ${e.message}`, true));
 })();

@@ -3,6 +3,7 @@ import { identifyPack, collectQuestions, buildMock, scheduleReview, workspaceEve
 import { encodeBackup, decodeBackup, backupPreview, validateSource } from "./core/backup.js";
 import * as pdfjs from "pdfjs-dist/build/pdf.mjs";
 import { confirmAction } from "./core/confirm.js";
+import { createPackLink } from "./core/pack-link.js";
 import { DEFAULT_PREFERENCES, normalizePreferences } from "./core/preferences.js";
 import { track } from "./core/usage-analytics.js";
 const FONTS = { system: "system-ui, sans-serif", source: '"Source Sans 3", sans-serif', lexend: "Lexend, sans-serif", atkinson: '"Atkinson Hyperlegible", sans-serif', lora: "Lora, serif" };
@@ -87,6 +88,17 @@ function createWorkspaceUI(api) {
       if (ex) {
         const p = ws().packs.find((p2) => p2.id === ex.dataset.packExport);
         download(`${p.pack.exam.title}-pack.json`, p.pack);
+      }
+      const share = e.target.closest('[data-pack-link]');
+      if (share) {
+        if (!navigator.clipboard?.write || !globalThis.ClipboardItem) throw new Error('Clipboard unavailable. Export JSON instead.');
+        const { pack } = ws().packs.find(p => p.id === share.dataset.packLink);
+        const link = createPackLink(pack, location.href);
+        await Promise.all([
+          link,
+          navigator.clipboard.write([new ClipboardItem({ 'text/plain': link.then(url => new Blob([url], { type: 'text/plain' })) })]),
+        ]);
+        notify('Exam link copied. Anyone with the link can read the questions and answers.');
       }
       const archive = e.target.closest("[data-archive]");
       if (archive) {
@@ -298,7 +310,7 @@ function createWorkspaceUI(api) {
     const old = $("library-topic").value;
     $("library-topic").innerHTML = '<option value="">All topics</option>' + topics.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
     $("library-topic").value = topics.includes(old) ? old : "";
-    $("library-list").innerHTML = latestRecords().length ? latestRecords().map((p) => `<article class="library-row"><div><h3>${esc(p.pack.exam.title)}</h3><p class="muted">${esc(p.pack.exam.subject)} \xB7 ${p.pack.questions.length} questions \xB7 revision ${p.revision} \xB7 ${p.pack.questions.filter((q) => q.topic).length} with topics</p></div><div class="row wrap"><button class="primary" data-launch="${esc(p.id)}" data-mode="exam">Start exam</button><button data-launch="${esc(p.id)}" data-mode="study">Study</button><button data-edit="${esc(p.id)}">Edit</button><button data-pack-export="${esc(p.id)}">Export JSON</button><button data-archive="${esc(p.packId)}">Archive</button></div></article>`).join("") : '<p class="empty-state">Your library starts with one pack. Import a JSON pack or create your own.</p>';
+    $("library-list").innerHTML = latestRecords().length ? latestRecords().map((p) => `<article class="library-row"><div><h3>${esc(p.pack.exam.title)}</h3><p class="muted">${esc(p.pack.exam.subject)} \xB7 ${p.pack.questions.length} questions \xB7 revision ${p.revision} \xB7 ${p.pack.questions.filter((q) => q.topic).length} with topics</p></div><div class="row wrap"><button class="primary" data-launch="${esc(p.id)}" data-mode="exam">Start exam</button><button data-launch="${esc(p.id)}" data-mode="study">Study</button><button data-edit="${esc(p.id)}">Edit</button><button data-pack-export="${esc(p.id)}">Export JSON</button><button data-pack-link="${esc(p.id)}">Copy exam link</button><button data-archive="${esc(p.packId)}">Archive</button></div></article>`).join("") : '<p class="empty-state">Your library starts with one pack. Import a JSON pack or create your own.</p>';
     const term = $("library-search").value.toLowerCase().trim(), topic = $("library-topic").value, difficulty = $("library-difficulty").value;
     const matches = questions().filter((q) => (!term || `${q.question} ${(q.tags || []).join(" ")} ${q.topic || ""}`.toLowerCase().includes(term)) && (!topic || (q.topic || "Uncategorised") === topic) && (!difficulty || q.difficulty === difficulty));
     $("question-search-results").innerHTML = term || topic || difficulty ? `<h3>${matches.length} matching questions</h3>` + matches.slice(0, 100).map((q) => `<p class="question-match">${esc(q.question)} <small>${esc(q.topic || "Uncategorised")}</small></p>`).join("") : "";
